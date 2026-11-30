@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<!-- saved from url=(0060)file:///C:/Users/user/Downloads/moya_igra_gonki_3%20(2).html -->
+<html lang="ru"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Моя игра — Гонки 3.0</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b2934;--line:#344957;--accent:#19a7e0}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#132a36,#101820 55%,#172b22);color:#f4f8fa;font:16px system-ui,Segoe UI,sans-serif;min-height:100vh;display:grid;place-items:center;padding:16px}
+main{width:min(100%,620px)}h1{margin:0 0 4px;font-size:clamp(25px,5vw,36px)}.sub{color:#b6c7d0;margin:0 0 14px}
+.panel{background:#1b2934;border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px;box-shadow:0 10px 30px #0003}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{text-align:center;background:#111d26;border-radius:11px;padding:8px}.stat small{display:block;color:#9db1bc;font-size:11px;letter-spacing:.06em}.stat strong{font-size:22px;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}label{color:#c6d5dc;font-size:14px}select,button{font:inherit;border:1px solid #496171;border-radius:10px;padding:10px 13px;background:#233744;color:#fff}select{flex:1;min-width:180px}button{cursor:pointer;font-weight:650}button.primary{background:#087eae;border-color:#1599c9}button:active{transform:scale(.98)}canvas{width:100%;height:auto;display:block;border-radius:13px;border:1px solid #52636b;background:#315b38;touch-action:pan-y}
+.gamewrap{position:relative}.overlay{position:absolute;inset:0;background:#06121cce;border-radius:13px;display:grid;place-items:center;text-align:center;padding:24px}.overlay h2{font-size:32px;margin:8px}.overlay p{max-width:360px;color:#e1ebef}.overlay button{min-width:190px}
+.controls{display:flex;justify-content:center;gap:20px;margin-top:10px}.controls button{font-size:25px;width:100px;height:58px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.hint,.message{font-size:13px;color:#b8c9d1;text-align:center;margin:10px 0 0}.message{font-size:14px;color:#e9f5fa;min-height:22px}
+@media(max-width:420px){body{padding:9px}.panel{padding:9px}.stat strong{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>🏁 Моя игра — Гонки 3.0</h1>
+  <p class="sub">Обгоняй соперников, следи за светофором и дорожными знаками!</p>
+  <section class="panel">
+    <div class="stats">
+      <div class="stat"><small>ОЧКИ</small><strong id="score">0</strong></div>
+      <div class="stat"><small>СКОРОСТЬ</small><strong id="speed">0</strong><small>км/ч</small></div>
+      <div class="stat"><small>РЕКОРД</small><strong id="best">0</strong></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="row"><label for="car">Твоя машина:</label><select id="car">
+      <option value="#e52b36">🔴 Красный спорткар</option><option value="#1688e8">🔵 Синий суперкар</option>
+      <option value="#f3c52c">🟡 Жёлтый болид</option><option value="#eeeeee">⚪ Белый спорткар</option>
+      <option value="#9a50d5">🟣 Фиолетовый гонщик</option><option value="#20a76a">🟢 Зелёный спорткар</option>
+    </select></div>
+  </section>
+  <section class="panel">
+    <div class="gamewrap">
+      <canvas id="game" width="480" height="650" aria-label="Гоночная трасса"></canvas>
+      <div class="overlay" id="overlay"><div><div style="font-size:58px">🏎️</div><h2>МОЯ ИГРА</h2><p>Готова к гонке? Избегай столкновений. Красный свет — стоп, жёлтый — внимание, зелёный — езжай!</p><button class="primary" id="start">▶ Начать гонку</button></div></div>
+    </div>
+    <div class="controls"><button id="left" aria-label="Влево">⬅️</button><button id="right" aria-label="Вправо">➡️</button></div>
+    <div class="hint">Клавиатура: ← → или A / D. На телефоне нажимай стрелки или свайпай по трассе.</div>
+    <div class="actions"><button id="pause">Ⅱ Пауза</button><button id="restart">↻ Заново</button></div>
+    <p class="message" id="message">Нажми «Начать гонку», чтобы стартовать!</p>
+  </section>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d');
+const W=480,H=650,lanes=[150,240,330],playerY=525;
+let state='ready',lane=1,x=240,score=0,speed=0,road=0,traffic=[],signs=[],spawn=0,signClock=0,lightClock=0,light='green',last=0,raf=0,carColor=$('car').value,passedLight=false;
+let best=0;try{best=+(localStorage.getItem('myRaceBest3')||0)}catch(e){}$('best').textContent=best;
+const rand=n=>Math.floor(Math.random()*n);
+function rounded(x,y,w,h,color,r=5){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawCar(px,py,color,player=false){
+ ctx.save();ctx.translate(px,py);ctx.shadowColor='#0009';ctx.shadowBlur=9;ctx.shadowOffsetY=4;
+ rounded(-24,-36,48,72,color,10);ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+ rounded(-18,-23,36,23,player?'#bde8f4':'#aebfca',6);rounded(-16,7,32,13,'#263b4b',4);
+ rounded(-20,-32,9,7,'#fff6ce',2);rounded(11,-32,9,7,'#fff6ce',2);
+ rounded(-19,25,8,6,'#ff3030',2);rounded(11,25,8,6,'#ff3030',2);
+ rounded(-29,-20,7,15,'#111',2);rounded(22,-20,7,15,'#111',2);rounded(-29,13,7,15,'#111',2);rounded(22,13,7,15,'#111',2);
+ if(player)rounded(-5,-34,10,4,'#fff',2);ctx.restore();
+}
+function drawRoad(){
+ ctx.fillStyle='#315b38';ctx.fillRect(0,0,W,H);
+ for(let i=0;i<16;i++){let y=(i*60+road*.7)%H;rounded(35,y,5,25,'#63934e',2);rounded(435,y+20,5,25,'#63934e',2)}
+ ctx.fillStyle='#45494d';ctx.fillRect(88,0,304,H);ctx.fillStyle='#f2e7cc';ctx.fillRect(88,0,5,H);ctx.fillRect(387,0,5,H);
+ for(let y=-70;y<H+70;y+=76){let yy=(y+road)%76-35;ctx.fillStyle='#f8f4e9';ctx.fillRect(193,yy,5,38);ctx.fillRect(282,yy,5,38)}
+}
+function drawLight(){
+ rounded(15,15,42,112,'#22282d',8);
+ ['red','yellow','green'].forEach((v,i)=>{ctx.beginPath();ctx.arc(36,37+i*32,11,0,Math.PI*2);ctx.fillStyle=light===v?(v==='red'?'#ff3030':v==='yellow'?'#ffdb32':'#27ed75'):'#4b5257';ctx.fill();if(light===v){ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0}});
+ ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.textAlign='left';ctx.fillText('СВЕТОФОР',64,29);
+}
+function drawSign(s){
+ const y=s.y;rounded(420,y,7,47,'#555',2);
+ if(s.type==='СТОП'){ctx.fillStyle='#e52b36';ctx.beginPath();for(let i=0;i<8;i++){let a=Math.PI/8+i*Math.PI/4,px=423+19*Math.cos(a),py=y+13+19*Math.sin(a);i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();ctx.fill();ctx.fillStyle='white';ctx.font='bold 10px system-ui';ctx.textAlign='center';ctx.fillText('СТОП',423,y+16)}
+ else if(s.type==='40'){ctx.beginPath();ctx.arc(423,y+12,19,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#e22';ctx.lineWidth=4;ctx.stroke();ctx.fillStyle='#222';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText('40',423,y+17)}
+ else {ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(423,y-7);ctx.lineTo(443,y+13);ctx.lineTo(423,y+33);ctx.lineTo(403,y+13);ctx.closePath();ctx.fill();ctx.fillStyle='#d22';ctx.font='bold 23px system-ui';ctx.textAlign='center';ctx.fillText(s.type==='ПОВОРОТ'?'↗':'🚶',423,y+21)}
+}
+function draw(){
+ drawRoad();traffic.forEach(t=>drawCar(t.x,t.y,t.color));signs.forEach(drawSign);drawLight();drawCar(x,playerY,carColor,true);
+ if(state==='ready'){ctx.fillStyle='white';ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.fillText('ТВОЯ МАШИНА ГОТОВА!',240,445)}
+}
+function hud(){$('score').textContent=Math.floor(score);$('speed').textContent=state==='playing'?Math.round(speed):0}
+function spawnCar(){let free=lanes.filter(l=>!traffic.some(t=>t.x===l&&t.y<145));if(free.length)traffic.push({x:free[rand(free.length)],y:-75,color:['#2374db','#f1c232','#eee','#29965e','#a35ac9','#e53c45'][rand(6)]})}
+function spawnSign(){signs.push({y:-55,type:['СТОП','40','ПОВОРОТ','ПЕРЕХОД'][rand(4)]})}
+function finish(){
+ state='over';cancelAnimationFrame(raf);if(Math.floor(score)>best){best=Math.floor(score);try{localStorage.setItem('myRaceBest3',best)}catch(e){}}
+ $('best').textContent=best;hud();$('overlay').style.display='grid';$('overlay').innerHTML=`<div><div style="font-size:58px">💥</div><h2>АВАРИЯ!</h2><p>Твой результат: <b>${Math.floor(score)}</b> очков</p><button class="primary" id="again">↻ Играть снова</button></div>`;$('again').onclick=start;$('message').textContent='Гонка окончена. Попробуй побить рекорд!';
+}
+function frame(time){
+ if(state!=='playing')return;const dt=Math.min((time-last)/16.67,2);last=time;
+ speed=Math.min(130+score*.35,260);road+=speed*.09*dt;score+=dt*.15*speed/130;
+ spawn+=dt;signClock+=dt;lightClock+=dt;
+ if(spawn>Math.max(27,76-score*.04)){spawn=0;spawnCar()}
+ if(signClock>145){signClock=0;spawnSign()}
+ if(lightClock>115){lightClock=0;light=light==='green'?'yellow':light==='yellow'?'red':'green';$('message').textContent=light==='red'?'🚦 Красный — будь внимательна!':light==='yellow'?'⚠️ Жёлтый — приготовься!':'🟢 Зелёный — можно ехать!'}
+ traffic.forEach(t=>t.y+=(3.1+speed/78)*dt);signs.forEach(s=>s.y+=(3+speed/90)*dt);
+ traffic=traffic.filter(t=>t.y<710);signs=signs.filter(s=>s.y<710);
+ for(const t of traffic)if(Math.abs(t.x-x)<41&&Math.abs(t.y-playerY)<57){finish();return}
+ // штраф за пересечение контрольной линии при красном сигнале
+ const lineY=180,oldRoad=road-speed*.09*dt;
+ if((Math.floor(oldRoad/115)!==Math.floor(road/115))&&light==='red'&&!passedLight){score=Math.max(0,score-10);passedLight=true;$('message').textContent='🛑 Красный свет! Штраф −10 очков.'}
+ if(light!=='red')passedLight=false;
+ draw();hud();raf=requestAnimationFrame(frame);
+}
+function start(){cancelAnimationFrame(raf);score=0;speed=130;road=0;traffic=[];signs=[];spawn=0;signClock=0;lightClock=0;light='green';lane=1;x=240;carColor=$('car').value;state='playing';passedLight=false;$('overlay').style.display='none';$('message').textContent='🏁 Гонка началась! Удачи!';last=performance.now();draw();hud();raf=requestAnimationFrame(frame)}
+function move(d){if(state!=='playing')return;lane=Math.max(0,Math.min(2,lane+d));x=lanes[lane];draw()}
+$('start').onclick=start;$('restart').onclick=start;$('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);
+$('car').onchange=()=>{carColor=$('car').value;draw()};
+$('pause').onclick=()=>{if(state==='playing'){state='paused';cancelAnimationFrame(raf);$('pause').textContent='▶ Продолжить';$('message').textContent='Пауза. Нажми «Продолжить», когда будешь готова.'}else if(state==='paused'){state='playing';last=performance.now();$('pause').textContent='Ⅱ Пауза';raf=requestAnimationFrame(frame)}};
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','a','d','A','D'].includes(e.key)){e.preventDefault();if(!e.repeat)move(e.key==='ArrowLeft'||e.key.toLowerCase()==='a'?-1:1)}});
+let touchX=0;canvas.addEventListener('touchstart',e=>touchX=e.changedTouches[0].clientX,{passive:true});canvas.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-touchX;if(Math.abs(dx)>20)move(dx>0?1:-1)},{passive:true});
+canvas.addEventListener('click',e=>{if(state!=='playing')return;let r=canvas.getBoundingClientRect();move(e.clientX<r.left+r.width/2?-1:1)});
+draw();hud();
+})();
+</script>
+
+</body></html>
